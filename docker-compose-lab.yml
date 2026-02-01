@@ -1,0 +1,92 @@
+services:
+  # ==========================================
+  # ESCENARIO 1: MONOLITO MODULAR
+  # Perfil: "monolith"
+  # ==========================================
+  monolith-app:
+    build: 
+      context: ./devynix_benchmark
+    container_name: monolith_app
+    depends_on:
+      - monolith-db
+    environment:
+      # Se mantiene usuario/pass. Solo cambiamos el host de 'db' a 'monolith-db'
+      - DATABASE_URL=postgresql://devynix:devynix_pass@monolith-db:5432/devynix_db
+    volumes:
+      - ./devynix_benchmark:/app
+    networks:
+      - lab-network
+    profiles: ["monolith"]
+
+  monolith-db:
+    image: postgres:16
+    container_name: monolith_db
+    environment:
+      - POSTGRES_USER=devynix
+      - POSTGRES_PASSWORD=devynix_pass
+      - POSTGRES_DB=devynix_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - monolith_postgres_data:/var/lib/postgresql/data
+    networks:
+      - lab-network
+    profiles: ["monolith"]
+
+  # ==========================================
+  # ESCENARIO 2: MICROSERVICIOS
+  # Perfil: "microservices"
+  # ==========================================
+  api:
+    build:
+      context: ./devynix_microservices
+      dockerfile: api/Dockerfile
+    container_name: api-service # Nombre clave para inyección de latencia con Pumba
+    ports:
+      - "8000:8000"
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=realestate
+      # Apuntamos al servicio específico de este escenario
+      - POSTGRES_HOST=microservices-db
+    networks:
+      - lab-network
+    depends_on:
+      - microservices-db
+    profiles: ["microservices"]
+
+  scraper:
+    build:
+      context: ./devynix_microservices
+      dockerfile: scraper/Dockerfile
+    container_name: scraper-service
+    networks:
+      - lab-network
+    depends_on:
+      - api
+    profiles: ["microservices"]
+
+  microservices-db:
+    image: postgres:16
+    container_name: postgres-db # Mantenemos el nombre original del contenedor
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=realestate
+    networks:
+      - lab-network
+    volumes:
+      - microservices_postgres_data:/var/lib/postgresql/data
+    profiles: ["microservices"]
+
+# ==========================================
+# REDES Y VOLÚMENES COMPARTIDOS
+# ==========================================
+networks:
+  lab-network:
+    driver: bridge
+
+volumes:
+  monolith_postgres_data:
+  microservices_postgres_data:
